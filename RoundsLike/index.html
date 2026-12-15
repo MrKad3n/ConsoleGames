@@ -3015,15 +3015,16 @@ function leaveMatch(){
   mat=D.grid.find(m=>m&&isBody(m))||'wood';
 }
 /* ---------- online ---------- */
-function sbFixed(){const u=String(IK.INKFORGE_SUPABASE_URL||'').trim(),k=String(IK.INKFORGE_SUPABASE_KEY||'').trim();return u&&k?{url:u,key:k}:null;}
+function sbOrigin(u){u=String(u||'').trim();if(u&&!/^https?:\/\//i.test(u))u='https://'+u;try{return new URL(u).origin;}catch(e){return u;}}
+function sbFixed(){const u=sbOrigin(IK.INKFORGE_SUPABASE_URL),k=String(IK.INKFORGE_SUPABASE_KEY||'').trim();return u&&k?{url:u,key:k}:null;}
 function roomCode(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ';let s='';for(let i=0;i<4;i++)s+=a[Math.floor(Math.random()*a.length)];return s;}
 const newPid=()=>'u'+Math.random().toString(36).slice(2,9);
 async function goOnline(create){
   const err=$('onErr');err.textContent='';
-  const tabs=$('tabMode').checked,fx=sbFixed(),url=fx?fx.url:$('sbUrl').value.trim(),key=fx?fx.key:$('sbKey').value.trim();
+  const tabs=$('tabMode').checked,fx=sbFixed(),url=fx?fx.url:sbOrigin($('sbUrl').value),key=fx?fx.key:$('sbKey').value.trim();
   let room=create?roomCode():$('roomCode').value.trim().toUpperCase();
   if(!create&&!/^[A-Z0-9]{3,6}$/.test(room)){err.textContent='Type the room code that the host sees.';return;}
-  if(!tabs&&(!/^https:\/\/[^\s/]+$/.test(url.replace(/\/$/,''))||!key)){err.textContent='Paste your Supabase project URL and anon key first, or tick the two-tabs test.';return;}
+  if(!tabs&&(!/^https:\/\/[^\s/]+$/.test(url.replace(/\/$/,''))||!key)){err.textContent=fx?'The Supabase URL at the top of the file doesn\'t look right. It should look like https://abcd.supabase.co':'Paste your Supabase project URL and anon key first, or tick the two-tabs test.';return;}
   try{if(!fx)localStorage.setItem(SBK,JSON.stringify({url,key}));localStorage.setItem(NAMEK,$('myName').value);}catch(e){}
   leaveMatch();
   const pid=newPid(),name=myName();
