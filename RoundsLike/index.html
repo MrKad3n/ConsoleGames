@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Inkforge prototype</title>
+<script>
+/* ===== ONLINE SETUP: paste your Supabase details between the quotes below =====
+   Find both in Supabase: Project Settings, then API.
+   Leave them empty to type them on the Online screen instead. */
+var INKFORGE_SUPABASE_URL = "";
+var INKFORGE_SUPABASE_KEY = "";
+/* ===== end of online setup ===== */
+</script>
 <meta name="claude:search" content="A playable prototype of a draw-your-weapon party brawler. Draw a weapon cell by cell on a 32 by 32 grid from 32 materials (string, trigger, spring, hinge, fuse, magnet, gear, thruster, metals, stone, crystal, wood, bone, paper, feathers, slime, balloons, water, magma, powder and more) that react with each other: fire spreads, magma melts ice and bakes clay, water rusts iron and puts out fire, flint sparks, magnets pull metal. Then take the weapon into a physics arena against a training dummy or a second local player.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
@@ -155,8 +163,8 @@ input[type=number],input[type=text],input[type=password]{font:inherit;font-size:
 </section>
 <section id="online">
   <h2 style="font-size:26px;font-weight:800">Online</h2>
-  <p class="lead">Online play runs through your own free Supabase project. Paste its project URL and its anon public key (Project Settings, API). This only works when the game is hosted on its own site, like Netlify. It can't connect from inside the Claude page.</p>
-  <div class="row"><label class="field">Supabase project URL<input type="text" id="sbUrl" placeholder="https://yourproject.supabase.co" autocomplete="off"></label>
+  <p class="lead" id="sbLead">Online play runs through your own free Supabase project. Paste its project URL and its anon public key (Project Settings, API). This only works when the game is hosted on its own site, like Netlify. It can't connect from inside the Claude page.</p>
+  <div class="row" id="sbRow"><label class="field">Supabase project URL<input type="text" id="sbUrl" placeholder="https://yourproject.supabase.co" autocomplete="off"></label>
     <label class="field">Anon public key<input type="password" id="sbKey" placeholder="eyJ..." autocomplete="off"></label></div>
   <div class="row"><label class="field">Your name<input type="text" id="myName" maxlength="14"></label>
     <label class="field">Room code<input type="text" id="roomCode" maxlength="6" placeholder="ABCD"></label></div>
@@ -2795,6 +2803,7 @@ function wireMenu(){
   addEventListener('pointerdown',()=>audInit(),true);addEventListener('keydown',()=>audInit(),true);
   addEventListener('click',e=>{const b=e.target&&e.target.closest&&e.target.closest('button');if(b&&!b.closest('#draftPicks'))playSnd('click');},true);
   try{$('myName').value=localStorage.getItem(NAMEK)||'';const sb=JSON.parse(localStorage.getItem(SBK)||'null');if(sb){$('sbUrl').value=sb.url||'';$('sbKey').value=sb.key||'';}}catch(e){}
+  if(sbFixed()){$('sbRow').classList.add('hidden');$('sbLead').textContent='Create a room and share its code, or type a friend\'s code to join. Up to 4 players.';}
   $('myName').onchange=()=>{try{localStorage.setItem(NAMEK,$('myName').value);}catch(e){}};
   $('goSandbox').onclick=()=>{goWs();};
   $('goLocal').onclick=()=>{setFor='local';$('setupTitle').textContent='Local match against bots';fillSetup($('sets'),$('mapSel'),$('towerSel'),$('modeSeg'),false);show('setup');};
@@ -3006,15 +3015,16 @@ function leaveMatch(){
   mat=D.grid.find(m=>m&&isBody(m))||'wood';
 }
 /* ---------- online ---------- */
+function sbFixed(){const u=String(IK.INKFORGE_SUPABASE_URL||'').trim(),k=String(IK.INKFORGE_SUPABASE_KEY||'').trim();return u&&k?{url:u,key:k}:null;}
 function roomCode(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ';let s='';for(let i=0;i<4;i++)s+=a[Math.floor(Math.random()*a.length)];return s;}
 const newPid=()=>'u'+Math.random().toString(36).slice(2,9);
 async function goOnline(create){
   const err=$('onErr');err.textContent='';
-  const tabs=$('tabMode').checked,url=$('sbUrl').value.trim(),key=$('sbKey').value.trim();
+  const tabs=$('tabMode').checked,fx=sbFixed(),url=fx?fx.url:$('sbUrl').value.trim(),key=fx?fx.key:$('sbKey').value.trim();
   let room=create?roomCode():$('roomCode').value.trim().toUpperCase();
   if(!create&&!/^[A-Z0-9]{3,6}$/.test(room)){err.textContent='Type the room code that the host sees.';return;}
   if(!tabs&&(!/^https:\/\/[^\s/]+$/.test(url.replace(/\/$/,''))||!key)){err.textContent='Paste your Supabase project URL and anon key first, or tick the two-tabs test.';return;}
-  try{localStorage.setItem(SBK,JSON.stringify({url,key}));localStorage.setItem(NAMEK,$('myName').value);}catch(e){}
+  try{if(!fx)localStorage.setItem(SBK,JSON.stringify({url,key}));localStorage.setItem(NAMEK,$('myName').value);}catch(e){}
   leaveMatch();
   const pid=newPid(),name=myName();
   err.textContent='Connecting…';
