@@ -183,6 +183,9 @@ body.wsOn #mbar{position:static;flex:none}
 .sfoot .dd summary{height:100%;min-height:48px}
 .sfoot #fightBtn{flex:1 1 auto;width:auto}
 #myBuilds button{display:inline-flex;gap:8px;align-items:center}
+.lobox{margin:10px 0}.lotog{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;font-size:15px;cursor:pointer}.lotog input{transform:scale(1.25)}
+.lopick{align-items:flex-end}.lonote{flex:1 1 100%;margin:0;min-height:1.2em}.sets.loHide{display:none}
+#buildName{flex:1 1 140px;min-width:0}
 #myBuilds button b{color:var(--dim);font-weight:600}
 #mClock.low{color:#ff4b3e;animation:clk .5s ease-in-out infinite alternate}
 @keyframes clk{to{transform:scale(1.18)}}
@@ -215,6 +218,8 @@ body.wsOn #mbar{position:static;flex:none}
   <h2 style="font-size:26px;font-weight:800" id="setupTitle">Local match</h2>
   <div class="row"><span class="seg" id="modeSeg"><button data-mode="rounds" class="on">Rounds</button><button data-mode="tower">Tower siege</button></span></div>
   <p class="lead" id="modeHelp"></p>
+  <div class="lobox" id="loBox"><label class="lotog"><input type="checkbox" id="loOn"> <b>Bring saved builds</b> <span class="dim">Skip picking and building. Everyone fights with a weapon, ammo and armor they saved.</span></label></div>
+  <div class="row lopick hidden" id="loPick"><label class="field">Your build<select id="loSel"></select></label><label class="field">Second weapon<select id="loAlt"></select></label><p class="dim lonote" id="loNote"></p></div>
   <div class="sets" id="sets"></div>
   <div class="row"><label class="field" id="mapField">Map<select id="mapSel"></select></label><label class="field" id="towerField">Tower material<select id="towerSel"></select></label></div>
   <div class="row"><button id="setupBack">Back</button><button id="setupReset">Default numbers</button><button class="big" id="setupStart" style="width:auto;flex:1 1 200px">Start the match</button></div>
@@ -233,9 +238,11 @@ body.wsOn #mbar{position:static;flex:none}
     <h2>Room <span id="lobbyCode" style="color:var(--acc)"></span></h2>
     <div class="plist" id="lobbyList"></div>
     <div id="hostBox"><div class="row"><span class="seg" id="modeSeg2"><button data-mode="rounds" class="on">Rounds</button><button data-mode="tower">Tower siege</button></span></div>
+      <div class="lobox" id="loBox2"><label class="lotog"><input type="checkbox" id="loOn2"> <b>Bring saved builds</b> <span class="dim">Skip picking and building. Everyone fights with a weapon, ammo and armor they saved.</span></label></div>
       <div class="sets" id="sets2"></div>
       <div class="row"><label class="field">Map<select id="mapSel2"></select></label><label class="field">Tower material<select id="towerSel2"></select></label></div>
       <button class="big" id="onStart">Start the match</button></div>
+    <div class="row lopick hidden" id="loPick2"><label class="field">Your build<select id="loSel2"></select></label><label class="field">Second weapon<select id="loAlt2"></select></label><p class="dim lonote" id="loNote2"></p></div>
     <p class="dim" id="guestNote">Waiting for the host to start.</p>
   </div>
 </section>
@@ -304,7 +311,7 @@ body.wsOn #mbar{position:static;flex:none}
     </div>
     <div class="sfoot">
       <details class="dd up" id="presetCard"><summary>Builds</summary><div class="ddbody">
-        <small>My builds</small><div class="presets" id="myBuilds"></div><button id="saveBuild">Save this build</button>
+        <small>My builds</small><div class="presets" id="myBuilds"></div><div class="row" style="margin:6px 0 0;gap:6px"><input type="text" id="buildName" maxlength="20" placeholder="Name this build"><button id="saveBuild">Save this build</button></div>
         <small>Examples</small><div class="presets" id="presets"></div></div></details>
       <button class="big" id="fightBtn">Test it in the arena</button>
     </div>
@@ -2892,7 +2899,7 @@ const FAMT={string:14,trigger:4,spring:10,hinge:4,fuse:12,magnet:10,gear:6,batte
 const DRAFTM=Object.keys(MTIER).filter(k=>MAT[k]);
 const ARMORM=['steel','iron','lead','stone','bone','wood','rubber','feather','crystal','mirror','magma','sponge','glowstone','balloon','ice','gold','copper','diamond','titanium','leather','cactus','frost','silver','cork','bubblewrap','gravity','glitch','whoopee','chicken','timecrystal','liquidmetal','memory'].filter(k=>OUTFIT[k]);
 const MATCH_DEFAULTS={
-  rounds:{maxRounds:15,winsNeeded:5,draftTime:15,buildTime:45,roundTime:90,stocks:2,choices:3,amountMul:1,rewardEvery:5,armorCells:24,loseBonus:1,winPenalty:1,streakAmount:20,funcChoices:3,bots:3,botLevel:2,map:-1},
+  rounds:{maxRounds:15,winsNeeded:5,draftTime:15,buildTime:45,roundTime:90,stocks:2,choices:3,amountMul:1,rewardEvery:5,armorCells:24,loseBonus:1,winPenalty:1,streakAmount:20,funcChoices:3,bots:3,botLevel:2,map:-1,loadout:0},
   tower:{draftTime:15,firstBuild:30,buildTime:30,every:120,respawn:2.5,choices:3,amountMul:1,funcChoices:3,armorCells:24,bots:3,botLevel:2,towerMat:'random'}};
 const SETTING_INFO={maxRounds:['Most rounds',1,60],winsNeeded:['Round wins to win the match',1,30],draftTime:['Seconds to pick a material',3,60],buildTime:['Seconds to build',10,240],
   firstBuild:['Seconds for the first build',10,240],roundTime:['Seconds per round',20,600],stocks:['Lives per round',1,9],choices:['Materials offered each round',1,8],
@@ -3054,13 +3061,25 @@ function newMatch(mode,cfg,people,seed){
   M.rand=rng(M.seed);
   M.players=people.map((h,i)=>({pid:h.pid||('p'+i),name:h.name||PNAMES[i],kind:h.kind||'bot',col:h.col||PCOL[i%4],team:mode==='tower'?i%2:i,lvl:h.lvl||M.cfg.botLevel,
     inv:{},funcs:[],armorInv:{},armor:0,design:blankDesign(32),alt:null,wins:0,ws:0,ls:0,score:0,offers:null,pick:-1,pickAt:0,ready:false}));
+  if(loadoutOn(M))M.players.forEach((p,i)=>{const h=people[i];const d=cleanLoadout(h.design),a=cleanLoadout(h.alt);if(d)p.design=d;if(a)p.alt=a;});
   return M;
 }
 function bump(M){M.ver++;}
-function startMatch(M){M.round=0;nextRound(M);}
+/* saved builds: everyone brings a finished build and the match skips picking and building */
+function loadoutOn(M){return M.mode==='rounds'&&!!M.cfg.loadout;}
+function cleanLoadout(x){
+  if(!x||!Array.isArray(x.grid)||![24,32,48].includes(x.size)||x.grid.length!==x.size*x.size)return null;
+  const c=JSON.parse(JSON.stringify(x));c.grid=c.grid.map(m=>typeof m==='string'&&MAT[m]&&!MADE[m]?m:null);
+  c.ammo=(Array.isArray(c.ammo)&&c.ammo.length===64?c.ammo:new Array(64).fill(null)).map(m=>typeof m==='string'&&BODY[m]?m:null);if(!BODY[c.ammoMat])c.ammoMat='rubber';
+  c.outfit=(Array.isArray(c.outfit)&&c.outfit.length===64?c.outfit:new Array(64).fill(null)).map(m=>typeof m==='string'&&OUTFIT[m]?m:null);if(!OUTFIT[c.outfitMat])c.outfitMat='steel';
+  if(c.handle&&!(c.handle.x>=0&&c.handle.x<c.size&&c.handle.y>=0&&c.handle.y<c.size&&c.grid[c.handle.y*c.size+c.handle.x]))c.handle=null;
+  delete c.func;delete c.bodies;delete c.lost;return analyze(c).canFight?c:null;}
+function botLoadout(M){const ok=Object.keys(PRESETS).filter(k=>analyze(presetDesign(k,32)).canFight);return presetDesign(ok[Math.floor(M.rand()*ok.length)],32);}
+function startMatch(M){M.round=0;if(loadoutOn(M))for(const p of M.players){if(p.kind==='bot'){p.design=botLoadout(M);p.alt=M.rand()<.5?botLoadout(M):null;}else if(!analyze(p.design).canFight)p.design=presetDesign('Flail',32);}nextRound(M);}
 function nextRound(M){
   M.round++;
   if(M.mode==='tower')M.queue=M.round===1?['func','mat']:['mat'];
+  else if(loadoutOn(M))M.queue=[];
   else{const rw=M.cfg.rewardEvery>0&&M.round>1&&(M.round-1)%M.cfg.rewardEvery===0;M.queue=M.round===1?['func','mat']:rw?['reward','mat']:['mat'];}
   nextDraft(M);
 }
@@ -3075,6 +3094,7 @@ function choose(M,pid,i){
   p.pick=i;applyPick(M,p,p.offers[i]);bump(M);return true;
 }
 function startBuild(M){
+  if(loadoutOn(M)){startFight(M);return;}
   M.phase='build';M.timer=Math.round((M.mode==='tower'&&M.round===1?M.cfg.firstBuild:M.cfg.buildTime)*60);
   for(const p of M.players){p.ready=false;
     if(p.kind==='bot'){p.design=botBuild(p,M.rand)||p.design;if(p.alt)p.alt=botBuild(p,M.rand)||p.alt;p.ready=true;}
@@ -3140,7 +3160,7 @@ function tickMatch(M,inputFor){
   }
 }
 function timeLeft(M){return Math.max(0,Math.ceil(M.timer/60));}
-IK.__game={MAPS,TOWER_MAP,genMap,MATCH_DEFAULTS,SETTING_INFO,newMatch,startMatch,tickMatch,choose,setDesign,startFight,botBuild,botInput,makeOffers,applyPick,clampDesign,usage,overBudget,offerText,MTIER,TIER,FAMT,timeLeft,teamsAlive,rng};
+IK.__game={cleanLoadout,loadoutOn,MAPS,TOWER_MAP,genMap,MATCH_DEFAULTS,SETTING_INFO,newMatch,startMatch,tickMatch,choose,setDesign,startFight,botBuild,botInput,makeOffers,applyPick,clampDesign,usage,overBudget,offerText,MTIER,TIER,FAMT,timeLeft,teamsAlive,rng};
 /* =================================================================
    ONLINE: transports, host snapshots and the client's view of them
    The host runs the whole match. Others send their inputs, picks and
@@ -3832,7 +3852,8 @@ function fillSetup(box,mapSel,towerSel,seg,online){
   const help=setMode==='rounds'?'Up to 4 fighters, last one standing wins the round. Each round everyone picks a material, then builds with what they own. Losing gets you more and rarer picks, winning gets you fewer. Every few rounds you also pick armor, a second weapon or a new function part.'
     :'Two teams, two towers. Break the glowing core of the other team\'s tower, or most of its blocks, to win. Every so often the fight pauses so everyone can pick a new material and build.';
   if(!online)$('modeHelp').textContent=help;
-  const ks=Object.keys(GM.MATCH_DEFAULTS[setMode]).filter(k=>GM.SETTING_INFO[k]&&!(online&&k==='bots'&&false));
+  const lo=setMode==='rounds'&&!!cfgs.rounds.loadout;
+  const ks=Object.keys(GM.MATCH_DEFAULTS[setMode]).filter(k=>GM.SETTING_INFO[k]&&!(lo&&LO_SKIP.has(k)));
   if(online)ks.push('netHz');
   box.innerHTML=ks.map(k=>{const [l,mn,mx]=info(k);const st=k==='amountMul'?.1:1;return `<label>${l}<input type="number" data-k="${k}" min="${mn}" max="${mx}" step="${st}" value="${cfg[k]}"></label>`;}).join('');
   box.oninput=e=>{const k=e.target.dataset.k;if(!k)return;let v=+e.target.value;if(!isFinite(v)||e.target.value==='')return;const [,mn,mx]=info(k);v=Math.max(mn,Math.min(mx,v));cfg[k]=v;saveCfg();if(online)hostLobbyPush();};
@@ -3842,9 +3863,40 @@ function fillSetup(box,mapSel,towerSel,seg,online){
   towerSel.innerHTML='<option value="random">Random</option>'+K.TOWER_MATS.map(m=>`<option value="${m}">${MAT[m].n}</option>`).join('');
   towerSel.value=cfgs.tower.towerMat;towerSel.onchange=()=>{cfgs.tower.towerMat=towerSel.value;saveCfg();if(online)hostLobbyPush();};
   mapSel.closest('label').classList.toggle('hidden',setMode!=='rounds');towerSel.closest('label').classList.toggle('hidden',setMode!=='tower');
+  loSetup(online,box,mapSel,towerSel,seg);
 }
+/* ---------- saved builds in matches ---------- */
+const LO_SKIP=new Set(['draftTime','buildTime','choices','amountMul','rewardEvery','armorCells','loseBonus','winPenalty','streakAmount','funcChoices']);
+const LOK='inkforge.lo';
+function loPref(){try{const s=JSON.parse(localStorage.getItem(LOK)||'null');if(s)return s;}catch(e){}return {d:'sand',a:'none'};}
+function loDesign(v){if(!v||v==='none')return null;let d=null;
+  if(v==='sand')d=JSON.parse(JSON.stringify(sandboxD||D));
+  else if(v.startsWith('b:')){const b=builds()[+v.slice(2)];if(b)d=valid(JSON.parse(JSON.stringify(b.d)));}
+  else if(v.startsWith('p:')&&PRESETS[v.slice(2)])d=presetDesign(v.slice(2),32);
+  return d?GM.cleanLoadout(d):null;}
+function loName(v){if(v==='sand')return 'your sandbox drawing';if(v.startsWith('b:')){const b=builds()[+v.slice(2)];return b?b.name:'that build';}return v.slice(2);}
+function loFill(sel,none,cur){const a=builds();
+  sel.innerHTML=(none?'<option value="none">None</option>':'')+(a.length?'<optgroup label="My builds">'+a.map((b,i)=>`<option value="b:${i}">${esc(b.name)}</option>`).join('')+'</optgroup>':'')+
+    '<option value="sand">Sandbox drawing</option><optgroup label="Ready-made">'+Object.keys(PRESETS).map(k=>`<option value="p:${esc(k)}">${esc(k)}</option>`).join('')+'</optgroup>';
+  sel.value=cur;if(sel.value!==cur)sel.value=none?'none':'sand';}
+function loPickRow(n,show){const row=$('loPick'+n);row.classList.toggle('hidden',!show);if(!show)return;const pr=loPref();
+  loFill($('loSel'+n),false,pr.d);loFill($('loAlt'+n),true,pr.a);
+  const note=()=>{const v=$('loSel'+n).value,d=loDesign(v),a=$('loAlt'+n).value,ad=loDesign(a);
+    $('loNote'+n).textContent=!d?'That build can\'t fight yet. It needs a handle and something to hit with. Fix it in the sandbox and save it again.'
+      :a!=='none'&&!ad?'The second weapon can\'t fight yet, so you\'ll only have your main build.'
+      :'You\'ll fight with '+loName(v)+(ad?', and switch to '+loName(a)+' with F':'')+'. Its armor and ammo come too.';};
+  const ch=()=>{try{localStorage.setItem(LOK,JSON.stringify({d:$('loSel'+n).value,a:$('loAlt'+n).value}));}catch(e){}note();if(n==='2'&&SES&&SES.kind==='client')sendLo();if(n==='2'&&SES&&SES.kind==='host')hostLobbyPush();};
+  $('loSel'+n).onchange=ch;$('loAlt'+n).onchange=ch;note();}
+function loSetup(online,box,mapSel,towerSel,seg){const n=online?'2':'',on=$('loOn'+n),lo=!!cfgs.rounds.loadout;
+  $('loBox'+n).classList.toggle('hidden',setMode!=='rounds');on.checked=lo;
+  on.onchange=()=>{cfgs.rounds.loadout=on.checked?1:0;saveCfg();fillSetup(box,mapSel,towerSel,seg,online);if(online)hostLobbyPush();};
+  if(!online){loPickRow('',setMode==='rounds'&&lo);
+    if(setMode==='rounds')$('modeHelp').textContent=lo?'Up to 4 fighters, last one standing wins the round. Everyone brings a build they saved in the sandbox, so there is no picking or building between rounds. Bots bring ready-made weapons.':$('modeHelp').textContent;}}
+function sendLo(){if(!SES||SES.kind!=='client'||SES.st)return;const d=loDesign($('loSel2').value);if(!d)return;SES.T.send({t:'lo',pid:SES.pid,d,alt:loDesign($('loAlt2').value)});SES.loSent=performance.now();}
+
 function startLocal(){
   const cfg={...cfgs[setMode]};const people=[{pid:'me',name:myName(),kind:'human'}];
+  if(setMode==='rounds'&&cfg.loadout){const d=loDesign($('loSel').value);if(!d){$('loNote').textContent='Pick a build that can fight before you start.';return;}people[0].design=d;people[0].alt=loDesign($('loAlt').value);}
   const nb=Math.max(1,Math.min(3,cfg.bots|0));for(let i=0;i<nb;i++)people.push({kind:'bot'});
   beginHost({kind:'local',pid:'me',T:null},setMode,cfg,people);
 }
@@ -3883,6 +3935,7 @@ function hostMsg(m){
   if(!SES||!m||!m.t)return;const M=SES.M;
   if(m.t==='hello'){if(!M){const had=SES.lobby.some(p=>p.pid===m.pid);lobbyAdd(m.pid,m.name);if(!had)hostLobbyPush();}else{const p=M.players.find(p=>p.pid===m.pid);if(p&&p.kind==='human'){SES.T.send({t:'st',s:NET.publicState(M)});}else SES.T.send({t:'full',pid:m.pid});}return;}
   if(m.t==='bye'){if(!M){SES.lobby=SES.lobby.filter(p=>p.pid!==m.pid);hostLobbyPush();}return;}
+  if(m.t==='lo'){if(!M){const e=SES.lobby.find(p=>p.pid===m.pid);if(e){e.d=GM.cleanLoadout(m.d);e.alt=GM.cleanLoadout(m.alt);e.lo=!!e.d;hostLobbyPush();}}return;}
   if(!M)return;
   const p=M.players.find(p=>p.pid===m.pid&&p.kind==='human');
   if(m.t==='in'&&p&&m.I)SES.remoteIn[m.pid]={I:cleanI(m.I),at:performance.now()};
@@ -4057,17 +4110,20 @@ function hostLobbyPush(){
   if(!SES||SES.kind!=='host'||SES.M)return;
   const now=performance.now();SES.lobby=SES.lobby.filter(p=>p.pid===SES.pid||now-(p.at||0)<6000);
   const cfg=cfgs[setMode];const bots=Math.max(0,Math.min(4-SES.lobby.length,cfg.bots|0));
-  const msg={t:'lobby',players:SES.lobby.map(p=>({pid:p.pid,name:p.name})),bots,mode:setMode};
+  const loadout=setMode==='rounds'&&!!cfgs.rounds.loadout;
+  const msg={t:'lobby',players:SES.lobby.map(p=>({pid:p.pid,name:p.name,lo:p.pid===SES.pid?!!loDesign($('loSel2').value):!!p.lo})),bots,mode:setMode,loadout};
   SES.T.send(msg);renderLobby(msg);
 }
 function renderLobby(msg){
-  $('lobbyList').innerHTML=msg.players.map((p,i)=>`<div><i style="background:${PCOL[i]}"></i>${esc(p.name)}${i===0?' (host)':''}${SES&&p.pid===SES.pid?' (you)':''}</div>`).join('')+
+  $('lobbyList').innerHTML=msg.players.map((p,i)=>`<div><i style="background:${PCOL[i]}"></i>${esc(p.name)}${i===0?' (host)':''}${SES&&p.pid===SES.pid?' (you)':''}${msg.loadout?`<span class="dim"> · ${p.lo?'build ready':'choosing a build'}</span>`:''}</div>`).join('')+
     Array.from({length:msg.bots},(_,i)=>`<div><i style="background:${PCOL[msg.players.length+i]}"></i>Bot</div>`).join('')+
-    `<div class="dim">${msg.mode==='tower'?'Tower siege':'Rounds'} · ${msg.players.length+msg.bots} of 4 fighters</div>`;
+    `<div class="dim">${msg.mode==='tower'?'Tower siege':'Rounds'}${msg.loadout?' with saved builds':''} · ${msg.players.length+msg.bots} of 4 fighters</div>`;
+  const show=!!msg.loadout;if($('loPick2').classList.contains('hidden')===show)loPickRow('2',show);
 }
 function hostStart(){
   if(!SES||SES.kind!=='host'||SES.M)return;
-  const cfg={...cfgs[setMode]};const people=SES.lobby.map(p=>({pid:p.pid,name:p.name,kind:'human'}));
+  const cfg={...cfgs[setMode]};const lo=setMode==='rounds'&&cfg.loadout;
+  const people=SES.lobby.map(p=>p.pid===SES.pid&&lo?{pid:p.pid,name:p.name,kind:'human',design:loDesign($('loSel2').value),alt:loDesign($('loAlt2').value)}:{pid:p.pid,name:p.name,kind:'human',design:lo?p.d:null,alt:lo?p.alt:null});
   const bots=Math.max(0,Math.min(4-people.length,cfg.bots|0));for(let i=0;i<bots;i++)people.push({kind:'bot'});
   if(people.length<2){$('onErr').textContent='You need at least one other player or one bot.';return;}
   clearInterval(SES.lobbyT);
@@ -4076,7 +4132,8 @@ function hostStart(){
 }
 function clientMsg(m){
   if(!SES||SES.kind!=='client'||!m||!m.t)return;
-  if(m.t==='lobby'){if(!m.players.find(p=>p.pid===SES.pid)){$('guestNote').textContent=m.players.length>=4?'This room is full.':'Joining…';}else $('guestNote').textContent='Waiting for the host to start.';renderLobby(m);SES.lobbyAt=performance.now();return;}
+  if(m.t==='lobby'){const me=m.players.find(p=>p.pid===SES.pid);if(!me){$('guestNote').textContent=m.players.length>=4?'This room is full.':'Joining…';}else $('guestNote').textContent=m.loadout?'Pick the build you want to bring, then wait for the host to start.':'Waiting for the host to start.';renderLobby(m);SES.lobbyAt=performance.now();
+    if(me&&m.loadout&&!me.lo&&performance.now()-(SES.loSent||0)>1500)sendLo();return;}
   if(m.t==='full'&&m.pid===SES.pid){$('onErr').textContent='That match already started without you.';return;}
   if(m.t==='st'){if(!m.s.players.find(p=>p.pid===SES.pid))return;const first=!SES.st;if(first){clearInterval(SES.lobbyT);}
     if(SES.st&&m.s.ver<SES.st.ver&&m.s.phase===SES.st.phase)return;
@@ -4141,10 +4198,13 @@ function cellInfo(p){const m=D.grid[p.y*D.size+p.x];$('cellInfo').textContent=`$
 function nudge(dx,dy){const N=D.size,g=D.grid;for(let i=0;i<g.length;i++)if(g[i]){const x=i%N+dx,y=((i/N)|0)+dy;if(x<0||y<0||x>=N||y>=N){flash('The drawing is already at the edge.');return;}}
   pushUndo();const ng=new Array(N*N).fill(null);for(let i=0;i<g.length;i++)if(g[i])ng[(((i/N)|0)+dy)*N+i%N+dx]=g[i];D.grid=ng;if(D.handle)D.handle={x:D.handle.x+dx,y:D.handle.y+dy};save();refresh();}
 function builds(){try{const a=JSON.parse(localStorage.getItem(BKEY)||'[]');return Array.isArray(a)?a:[];}catch(e){return [];}}
-function renderBuilds(){const a=builds();$('myBuilds').innerHTML=a.length?a.map((b,i)=>`<button data-b="${i}">${b.name}<b data-del="${i}" title="Delete">✕</b></button>`).join(''):'<span class="dim">None saved yet.</span>';}
-function saveBuild(){const a=builds();if(a.length>=8){flash('You have 8 saved builds. Delete one first.');return;}let n=1;while(a.some(b=>b.name==='My build '+n))n++;
-  a.push({name:'My build '+n,d:JSON.parse(JSON.stringify(D))});try{localStorage.setItem(BKEY,JSON.stringify(a));}catch(e){}renderBuilds();flash('Saved as My build '+n+'.');}
-function loadBuild(i){const b=builds()[i];if(!b)return;const d=valid(JSON.parse(JSON.stringify(b.d)));if(!d)return;pushUndo();D=d;save();$('presetCard').open=false;refresh();flash('Loaded '+b.name+'.');}
+function renderBuilds(){const a=builds(),e=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');$('myBuilds').innerHTML=a.length?a.map((b,i)=>`<button data-b="${i}">${e(b.name)}<b data-del="${i}" title="Delete">✕</b></button>`).join(''):'<span class="dim">None saved yet.</span>';}
+function saveBuild(){const a=builds();let nm=($('buildName').value||'').trim().slice(0,20);const at=nm?a.findIndex(b=>b.name===nm):-1;
+  if(at<0&&a.length>=12){flash('You have 12 saved builds. Delete one first, or save over one by typing its name.');return;}
+  if(!nm){let n=1;while(a.some(b=>b.name==='My build '+n))n++;nm='My build '+n;}
+  const rec={name:nm,d:JSON.parse(JSON.stringify(D))};if(at>=0)a[at]=rec;else a.push(rec);try{localStorage.setItem(BKEY,JSON.stringify(a));}catch(e){}$('buildName').value='';renderBuilds();
+  flash((at>=0?'Updated ':'Saved as ')+nm+'. You can bring it to a Rounds match with Bring saved builds.');}
+function loadBuild(i){const b=builds()[i];if(!b)return;const d=valid(JSON.parse(JSON.stringify(b.d)));if(!d)return;pushUndo();D=d;save();$('presetCard').open=false;$('buildName').value=b.name;refresh();flash('Loaded '+b.name+'. Save with the same name to update it.');}
 function delBuild(i){const a=builds();a.splice(i,1);try{localStorage.setItem(BKEY,JSON.stringify(a));}catch(e){}renderBuilds();}
 function fitGrid(){const w=$('gridWrap'),cv=$('grid');const W=w.clientWidth,H=w.clientHeight;if(!(W>0&&H>0))return;const z=Math.max(160,Math.floor(Math.min(W,H)));if(cv.style.width!==z+'px'){cv.style.width=z+'px';cv.style.height=z+'px';}}
 
